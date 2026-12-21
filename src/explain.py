@@ -16,6 +16,23 @@ FEATURE_DESCRIPTIONS = {
     "amt_sum_24h": "Önceki 24 saatte harcanan toplam tutar ($)",
 }
 
+CATEGORY_LABELS = {
+    "shopping_net": "Online alışveriş",
+    "shopping_pos": "Mağazada alışveriş",
+    "misc_net": "Online çeşitli harcamalar",
+    "misc_pos": "Mağazada çeşitli harcamalar",
+    "grocery_net": "Online market",
+    "grocery_pos": "Mağazada market",
+    "gas_transport": "Akaryakıt ve ulaşım",
+    "entertainment": "Eğlence",
+    "food_dining": "Yeme-içme",
+    "health_fitness": "Sağlık ve spor",
+    "home": "Ev",
+    "kids_pets": "Çocuk ve evcil hayvan",
+    "personal_care": "Kişisel bakım",
+    "travel": "Seyahat",
+}
+
 
 def _to_python(value):
     """NumPy/pandas değerlerini JSON'a yazılabilir Python tiplerine çevirir."""
@@ -24,8 +41,20 @@ def _to_python(value):
     if isinstance(value, (np.integer, int)):
         return int(value)
     if isinstance(value, (np.floating, float)):
+        if float(value).is_integer():
+            return int(value)
         return round(float(value), 3)
     return str(value)
+
+
+def _impact(shap_value):
+    """SHAP değerinin mutlak büyüklüğünü sözel bir etki seviyesine çevirir."""
+    magnitude = abs(shap_value)
+    if magnitude >= 2:
+        return "güçlü"
+    if magnitude >= 0.5:
+        return "orta"
+    return "zayıf"
 
 
 class FraudExplainer:
@@ -41,7 +70,7 @@ class FraudExplainer:
         self.names = [n.split("__", 1)[1] for n in self.prep.get_feature_names_out()]
 
         self.explainer = shap.TreeExplainer(self.xgb)
-        
+
     def risk_level(self, proba):
         if proba >= self.high_risk_threshold:
             return "yüksek"
@@ -55,10 +84,12 @@ class FraudExplainer:
 
         shap_values = self.explainer.shap_values(x)[0]
         # Başlangıç değeri, SHAP hesaplandıktan SONRA okunuyor
+        # (SHAP, XGBoost'ta expected_value değerini ilk hesaplamada güncelliyor)
         base_value = float(np.ravel(self.explainer.expected_value)[0])
         margin = float(self.xgb.predict(x, output_margin=True)[0])
         proba = float(1 / (1 + np.exp(-margin)))
 
+        # One-hot kategori sütunlarının SHAP değerleri tek bir "category" katkısında toplanıyor
         contributions = {}
         for name, value in zip(self.names, shap_values):
             key = "category" if name.startswith("category_") else name
@@ -68,16 +99,21 @@ class FraudExplainer:
         is_consistent = abs(shap_total - margin) < 1e-3
 
         row = X.iloc[0]
-        items = [
-            {
+        items = []
+        for f, v in contributions.items():
+            if abs(v) < min_abs_shap:  # Etkisi ihmal edilebilir faktörler listelenmiyor
+                continue
+            item = {
                 "feature": f,
                 "description": FEATURE_DESCRIPTIONS[f],
                 "value": _to_python(row[f]),
                 "shap_value": round(v, 3),
+                "impact": _impact(v),
             }
-            for f, v in contributions.items()
-            if abs(v) >= min_abs_shap  # Etkisi ihmal edilebilir faktörler listelenmiyor
-        ]
+            if f == "category":
+                item["value_label"] = CATEGORY_LABELS.get(row[f], row[f])
+            items.append(item)
+
         increasing = sorted([i for i in items if i["shap_value"] > 0],
                             key=lambda i: i["shap_value"], reverse=True)[:top_k]
         decreasing = sorted([i for i in items if i["shap_value"] < 0],
@@ -85,7 +121,7 @@ class FraudExplainer:
 
         return {
             "transaction_id": transaction_id,
-            "fraud_probability": round(proba, 6),  # 4 yerine 6 basamak
+            "fraud_probability": round(proba, 6),
             "decision_threshold": self.threshold,
             "prediction": "şüpheli" if proba >= self.threshold else "normal",
             "risk_level": self.risk_level(proba),
@@ -94,4 +130,4 @@ class FraudExplainer:
             "risk_increasing_factors": increasing,
             "risk_decreasing_factors": decreasing,
             "shap_consistency_check": is_consistent,
-        }    
+        }
