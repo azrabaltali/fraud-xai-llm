@@ -31,13 +31,15 @@ Veri dosyaları boyutları nedeniyle repoda yer almaz. Çalıştırmak için:
 ## Kurulum
 
 ```bash
-git clone https://github.com/KULLANICI_ADIN/fraud-xai-llm.git
+git clone https://github.com/azrabaltali/fraud-xai-llm.git
 cd fraud-xai-llm
 python -m venv .venv
 .venv\Scripts\Activate.ps1        # Windows (PowerShell)
 # source .venv/bin/activate       # macOS / Linux
 pip install -r requirements.txt
 ```
+
+**LLM yapılandırması:** `.env.example` dosyasını `.env` adıyla kopyalayın ve [Groq](https://console.groq.com) API anahtarınızı girin. `.env` dosyası Git tarafından takip edilmez.
 
 Notebook'lar sırayla çalıştırılmalıdır:
 
@@ -46,6 +48,8 @@ Notebook'lar sırayla çalıştırılmalıdır:
 | `01_eda.ipynb` | Keşifsel veri analizi | Bulgular ve sütun kararları |
 | `02_feature_engineering.ipynb` | Temizlik ve müşteri davranış özellikleri | `data/processed/*.parquet` |
 | `03_modeling.ipynb` | Model eğitimi, eşik seçimi, test değerlendirmesi | `artifacts/fraud_model.joblib`, `artifacts/metrics.json` |
+| `04_explainability.ipynb` | SHAP ile global ve local açıklamalar | Açıklanabilirlik analizleri |
+| `05_llm_report.ipynb` | LLM tabanlı analist raporu ve prompt tasarımı | Örnek raporlar |
 
 ## Proje yapısı
 
@@ -54,9 +58,12 @@ fraud-xai-llm/
 ├── data/
 │   ├── raw/            # Orijinal CSV dosyaları (repoda yok)
 │   └── processed/      # İşlenmiş veri (repoda yok)
-├── notebooks/          # Analiz ve model notebook'ları
-├── src/                # Yeniden kullanılabilir Python modülleri
-├── artifacts/          # Eğitilmiş model ve metrikler
+├── notebooks/          # Analiz, model ve açıklanabilirlik notebook'ları
+├── src/
+│   ├── explain.py      # SHAP açıklamasını yapılandırılmış JSON'a dönüştürür
+│   └── report.py       # JSON'dan LLM ile analist raporu üretir
+├── artifacts/          # Eğitilmiş model (repoda yok) ve metrikler
+├── .env.example        # Ortam değişkenleri şablonu
 ├── requirements.txt
 └── README.md
 ```
@@ -70,7 +77,7 @@ fraud-xai-llm/
 | Davranış | Son işlemden bu yana geçen süre, son 24 saatteki işlem sayısı ve toplam tutar, tutarın müşterinin geçmiş ortalamasına oranı |
 | Kontrol | Müşteri–satıcı mesafesi (EDA'da bilgi taşımadığı gösterildi; SHAP için sağlamlık kontrolü) |
 
-Tüm davranış özellikleri **yalnızca işlemden önceki bilgilerle** hesaplanır (zamansal sızıntı önlemi). Cinsiyet, adillik gerekçesiyle modelde kullanılmaz. Müşteriyi tanımlayan sütunlar (isim, adres, şehir, posta kodu, meslek) ezberlemeyi önlemek için çıkarılmıştır.
+Tüm davranış özellikleri **yalnızca işlemden önceki bilgilerle** hesaplanır (zamansal sızıntı önlemi). Cinsiyet, adillik gerekçesiyle modelde kullanılmaz. Müşteriyi tanımlayan sütunlar (isim, adres, şehir, posta kodu, meslek, şehir nüfusu) ezberlemeyi önlemek için çıkarılmıştır.
 
 ## Sonuçlar (test verisi)
 
@@ -89,13 +96,18 @@ Dengesiz veri nedeniyle accuracy başarı ölçütü olarak kullanılmamıştır
 
 > **Not:** Yüksek performans büyük ölçüde sentetik verinin belirgin örüntülerinden kaynaklanmaktadır. Gerçek verilerde daha düşük performans beklenmelidir.
 
+## Açıklanabilirlik ve raporlama
+
+- **SHAP:** En etkili özellikler sırasıyla işlem tutarı, son 24 saatteki harcama toplamı, kategori ve saattir. Her açıklamada, başlangıç değeri ile SHAP katkılarının toplamının modelin çıktısına eşit olduğu otomatik olarak doğrulanır.
+- **LLM raporu:** LLM'e yalnızca anonim işlem kimliği ve SHAP açıklamasını içeren yapılandırılmış JSON gönderilir; kişisel bilgi aktarılmaz. Rapor, Pydantic şemasıyla doğrulanır. Etki büyüklüğü ve kategori etiketleri LLM'e bırakılmadan kodda hesaplanır.
+
 ## Yol haritası
 
 - [x] Keşifsel veri analizi
 - [x] Ön işleme ve feature engineering
 - [x] Model geliştirme ve eşik seçimi
-- [ ] SHAP ile açıklanabilirlik
-- [ ] LLM tabanlı analist raporu ve açıklama sadakati (faithfulness) değerlendirmesi
+- [x] SHAP ile açıklanabilirlik
+- [ ] LLM tabanlı analist raporu ve açıklama sadakati (faithfulness) değerlendirmesi *(devam ediyor)*
 - [ ] FastAPI backend
 - [ ] PostgreSQL entegrasyonu
 - [ ] Dashboard
@@ -103,4 +115,4 @@ Dengesiz veri nedeniyle accuracy başarı ölçütü olarak kullanılmamıştır
 
 ## Teknolojiler
 
-Python · pandas · scikit-learn · XGBoost · SHAP · FastAPI · PostgreSQL · SQLAlchemy
+Python · pandas · scikit-learn · XGBoost · SHAP · Groq API (gpt-oss-120b) · Pydantic · FastAPI · PostgreSQL · SQLAlchemy
