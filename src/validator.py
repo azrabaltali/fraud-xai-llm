@@ -1,3 +1,4 @@
+import math
 import re
 
 FORBIDDEN_PATTERNS = {
@@ -6,42 +7,71 @@ FORBIDDEN_PATTERNS = {
     "nitelendirme": [r"yüksek tutar", r"düşük tutar", r"kısa süre", r"uzun süre", r"erken saat", r"geç saat"],
 }
 
-NUMBER_PATTERN = r"\d+(?:[.,]\d+)*"
+# Sayı kalıbı: 1129.96, 1.129,96, 99,71 ve bilimsel gösterim (1.3e-05)
+NUMBER_PATTERN = r"\d+(?:[.,]\d+)*(?:[eE][-+]?\d+)?"
+
+# Sayı içermesine rağmen sayısal anlamı olmayan alanlar
+NON_NUMERIC_KEYS = {"transaction_id"}
 
 
 def _parse_number(token):
-    """'1.129,96', '1129.96' ve '99,71' gibi yazımları sayıya çevirir."""
+    """Metindeki bir sayıyı (değer, ondalık basamak sayısı) olarak döndürür.
+    Bilimsel gösterimde basamak sayısı None olur. Sonsuz/tanımsız değerler reddedilir."""
+    if "e" in token.lower():
+        try:
+            value = float(token.replace(",", "."))
+        except ValueError:
+            return None, None
+        return (value, None) if math.isfinite(value) else (None, None)
     if "," in token and "." in token:
         token = token.replace(".", "").replace(",", ".")
     elif "," in token:
         token = token.replace(",", ".")
     try:
-        return float(token)
+        value = float(token)
     except ValueError:
-        return None
+        return None, None
+    if not math.isfinite(value):
+        return None, None
+    decimals = len(token.split(".")[1]) if "." in token else 0
+    return value, decimals
 
 
 def _collect_numbers(obj, found):
-    """JSON içindeki tüm sayıları (metin alanlarındakiler dahil) toplar."""
+    """JSON içindeki tüm sayıları (metin alanlarındakiler dahil) toplar.
+    NON_NUMERIC_KEYS içindeki alanlar atlanır."""
     if isinstance(obj, bool):
         return
     if isinstance(obj, (int, float)):
-        found.add(abs(float(obj)))
+        if math.isfinite(obj):
+            found.add(abs(float(obj)))
     elif isinstance(obj, str):
         for tok in re.findall(NUMBER_PATTERN, obj):
-            n = _parse_number(tok)
+            n, _ = _parse_number(tok)
             if n is not None:
                 found.add(n)
     elif isinstance(obj, dict):
-        for v in obj.values():
-            _collect_numbers(v, found)
+        for k, v in obj.items():
+            if k not in NON_NUMERIC_KEYS:
+                _collect_numbers(v, found)
     elif isinstance(obj, list):
         for v in obj:
             _collect_numbers(v, found)
 
 
-def _is_supported(number, allowed):
-    return any(abs(number - a) <= max(0.05, 0.005 * a) for a in allowed)
+def _is_supported(value, decimals, allowed):
+    """Sayı, JSON'daki bir değerin yuvarlanmış (veya kesilmiş) hâli mi?"""
+    for a in allowed:
+        if decimals is None:  # Bilimsel gösterim: %1 göreli tolerans
+            if a != 0 and abs(value - a) <= 0.01 * abs(a):
+                return True
+        else:
+            factor = 10 ** decimals
+            if abs(round(a, decimals) - value) < 1e-9:
+                return True
+            if abs(math.floor(a * factor) / factor - value) < 1e-9:  # Kesme (99.7128 → 99.71)
+                return True
+    return False
 
 
 def _report_text(report):
@@ -70,11 +100,15 @@ def validate_report(explanation: dict, report) -> dict:
     coverage = 1 - len(missing) / len(expected_dir) if expected_dir else 1.0
 
     # 4. Olasılık ve risk seviyesi
-    proba_pct = explanation["fraud_probability"] * 100
+    proba = explanation["fraud_probability"]
+    proba_pct = proba * 100
     risk_text = report.risk_assessment.lower()
-    pct_values = [_parse_number(t) for t in re.findall(r"%\s*(" + NUMBER_PATTERN + ")", risk_text)]
-    pct_values += [_parse_number(t) for t in re.findall("(" + NUMBER_PATTERN + r")\s*%", risk_text)]
-    probability_ok = any(v is not None and abs(v - proba_pct) <= 0.05 for v in pct_values)
+    pct_tokens = re.findall(r"%\s*(" + NUMBER_PATTERN + ")", risk_text)
+    pct_tokens += re.findall("(" + NUMBER_PATTERN + r")\s*%", risk_text)
+    probability_ok = any(
+        _is_supported(*_parse_number(t), {proba_pct}) for t in pct_tokens
+        if _parse_number(t)[0] is not None
+    )
     risk_level_ok = explanation["risk_level"] in risk_text
 
     # 5. Sayısal doğruluk
@@ -83,9 +117,9 @@ def validate_report(explanation: dict, report) -> dict:
         text = text.replace(explanation["transaction_id"], "")
     allowed = set()
     _collect_numbers(explanation, allowed)
-    allowed.update({round(proba_pct, 4), explanation["decision_threshold"] * 100})
-    numbers = [n for n in (_parse_number(t) for t in re.findall(NUMBER_PATTERN, text)) if n is not None]
-    unsupported = sorted({n for n in numbers if not _is_supported(n, allowed)})
+    allowed.update({proba_pct, explanation["decision_threshold"] * 100})
+    parsed = [_parse_number(t) for t in re.findall(NUMBER_PATTERN, text)]
+    unsupported = sorted({v for v, d in parsed if v is not None and not _is_supported(v, d, allowed)})
 
     # 6. Yasaklı ifadeler
     lower = text.lower()

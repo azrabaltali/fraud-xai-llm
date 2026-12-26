@@ -100,6 +100,7 @@ Dengesiz veri nedeniyle accuracy başarı ölçütü olarak kullanılmamıştır
 
 - **SHAP:** En etkili özellikler sırasıyla işlem tutarı, son 24 saatteki harcama toplamı, kategori ve saattir. Her açıklamada, başlangıç değeri ile SHAP katkılarının toplamının modelin çıktısına eşit olduğu otomatik olarak doğrulanır.
 - **LLM raporu:** LLM'e yalnızca anonim işlem kimliği ve SHAP açıklamasını içeren yapılandırılmış JSON gönderilir; kişisel bilgi aktarılmaz. Rapor, Pydantic şemasıyla doğrulanır. Etki büyüklüğü ve kategori etiketleri LLM'e bırakılmadan kodda hesaplanır.
+- **Faithfulness değerlendirmesi:** Risk seviyesine göre tabakalı 50 işlemde LLM raporları otomatik bir doğrulayıcıyla SHAP açıklamasına karşı kontrol edilmiştir. Raporların tamamı ilk denemede geçerli formatta üretilmiş; uydurulmuş özellik, yön hatası, desteklenmeyen sayı veya yasaklı ifade gözlenmemiştir. Doğrulayıcının kendisi elle inceleme ve regresyon testiyle doğrulanmıştır.
 
 ## Yol haritası
 
@@ -107,7 +108,7 @@ Dengesiz veri nedeniyle accuracy başarı ölçütü olarak kullanılmamıştır
 - [x] Ön işleme ve feature engineering
 - [x] Model geliştirme ve eşik seçimi
 - [x] SHAP ile açıklanabilirlik
-- [ ] LLM tabanlı analist raporu ve açıklama sadakati (faithfulness) değerlendirmesi *(devam ediyor)*
+- [x] LLM tabanlı analist raporu ve açıklama sadakati (faithfulness) değerlendirmesi
 - [ ] FastAPI backend
 - [ ] PostgreSQL entegrasyonu
 - [ ] Dashboard
