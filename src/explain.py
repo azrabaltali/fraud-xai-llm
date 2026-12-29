@@ -64,7 +64,8 @@ class FraudExplainer:
         self.features = pkg["features"]
         self.threshold = pkg["threshold"]
         self.high_risk_threshold = pkg["high_risk_threshold"]
-
+        self.model_version = f"xgb-{pkg['trained_until'][:10]}"
+        
         self.prep = self.pipe.named_steps["prep"]
         self.xgb = self.pipe.named_steps["model"]
         self.names = [n.split("__", 1)[1] for n in self.prep.get_feature_names_out()]

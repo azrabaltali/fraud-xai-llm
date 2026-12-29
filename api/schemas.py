@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
@@ -39,3 +40,42 @@ class PredictionResponse(BaseModel):
     prediction: Literal["şüpheli", "normal"]
     risk_level: Literal["yüksek", "orta", "düşük"]
     decision_threshold: float
+
+class TransactionSummary(BaseModel):
+    trans_num: str
+    trans_time: datetime
+    amt: float
+    category: str
+    fraud_probability: float
+    prediction: str
+    risk_level: str
+    actual_is_fraud: Optional[bool] = None
+
+
+class TransactionList(BaseModel):
+    total: int
+    page: int
+    page_size: int
+    items: list[TransactionSummary]
+
+
+class TransactionDetail(TransactionSummary):
+    hour: int
+    day_of_week: int
+    age: float
+    distance_km: float
+    hours_since_last_txn: Optional[float]
+    txn_count_24h: int
+    amt_ratio_to_mean: Optional[float]
+    amt_sum_24h: float
+    decision_threshold: float
+    model_version: str
+
+
+class Stats(BaseModel):
+    total_transactions: int
+    by_risk_level: dict[str, int]
+    suspicious_count: int
+    suspicious_rate: float
+    actual_fraud_count: int
+    model_version: str
