@@ -71,11 +71,9 @@ def _current_version() -> str:
 
 # ---------- Model endpoint'leri (veritabanından bağımsız) ----------
 
-@app.get(
-    "/transactions/{trans_num}",
-    response_model=TransactionDetail,
-    responses={404: {"description": "İşlem bulunamadı"}},
-)
+@app.get("/health")
+def health():
+    return {"status": "ok", "model_loaded": "explainer" in state}
 
 
 @app.post("/predict", response_model=PredictionResponse)
@@ -155,7 +153,11 @@ def list_transactions(
     )
 
 
-@app.get("/transactions/{trans_num}", response_model=TransactionDetail)
+@app.get(
+    "/transactions/{trans_num}",
+    response_model=TransactionDetail,
+    responses={404: {"description": "İşlem bulunamadı"}},
+)
 def get_transaction(trans_num: str, db: Session = Depends(get_db)):
     row = db.execute(
         select(Transaction, Prediction)
