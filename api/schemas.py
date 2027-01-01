@@ -3,6 +3,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
+from src.report import AnalystReport
+
 Category = Literal[
     "entertainment", "food_dining", "gas_transport", "grocery_net", "grocery_pos",
     "health_fitness", "home", "kids_pets", "misc_net", "misc_pos",
@@ -79,3 +81,32 @@ class Stats(BaseModel):
     suspicious_rate: float
     actual_fraud_count: int
     model_version: str
+
+class ExplanationResponse(BaseModel):
+    trans_num: str
+    cached: bool
+    created_at: datetime
+    explanation: dict
+
+
+class ReportResponse(BaseModel):
+    report_id: int
+    trans_num: str
+    cached: bool
+    llm_model: str
+    prompt_version: str
+    attempts: int
+    is_faithful: Optional[bool]
+    validation: Optional[dict]
+    created_at: datetime
+    report: AnalystReport
+
+
+class ReportSummary(BaseModel):
+    report_id: int
+    trans_num: str
+    risk_level: str
+    is_faithful: Optional[bool]
+    llm_model: str
+    prompt_version: str
+    created_at: datetime

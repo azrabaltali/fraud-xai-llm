@@ -26,6 +26,7 @@ class AnalystReport(BaseModel):
     decision_rationale: str
     review_steps: list[str] = Field(min_length=1)
 
+PROMPT_VERSION = "v2"
 
 SYSTEM_PROMPT = """Sen bir bankanın dolandırıcılık (fraud) analiz ekibi için rapor hazırlayan bir asistansın.
 Görevin: Bir makine öğrenmesi modelinin kredi kartı işlemi hakkındaki tahminini ve SHAP açıklamasını, fraud analistinin anlayacağı Türkçe bir rapora dönüştürmek.
